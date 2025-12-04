@@ -16,18 +16,16 @@ void render(){
 int main(){
     bool exitGame = false;
     InitTime();
-    ProfileInit();
+    Profile::Init();
     while(!exitGame){
-        ProfileBegin("Main Game Loop");
+        Profile::Begin("Main Game Loop");
         input();
         update();
-        ProfileBegin("Graphics");
+        Profile::Begin("Graphics");
         render();
-        ProfileEnd("Graphics");
-        ProfileEnd("Main Game Loop");
-
-        ProfileDumpOutputToBuffer(); // stop the clock and calculate all timings
-        ProfileDraw(); // present all measurements for this frame
+        Profile::End("Graphics");
+        Profile::End("Main Game Loop");        
+        Profile::Draw(); // present all measurements for this frame
     }
     return 0;
 }

@@ -32,7 +32,7 @@ typedef struct{
     float fAccumulator;             // All samples this frame added together
     float fChildrenSampleTime;      // Time taken by all children
     unsigned int iNumParents;       // Number of profile parents
-} ProfileSample;
+} Sample;
 
 typedef struct{
     bool bValid;      // Whether the data is valid
@@ -40,14 +40,16 @@ typedef struct{
     float fAve;       // Average time per frame (percentage)
     float fMin;       // Minimum time per frame (percentage)
     float fMax;       // Maximum time per frame (percentage)
-} ProfileSampleHistory;
+} SampleHistory;
 #define NUM_PROFILE_SAMPLES 50
-ProfileSample g_samples[NUM_PROFILE_SAMPLES];
-ProfileSampleHistory g_history[NUM_PROFILE_SAMPLES];
+Sample g_samples[NUM_PROFILE_SAMPLES];
+SampleHistory g_history[NUM_PROFILE_SAMPLES];
 float g_startProfile = 0.0f;
 float g_endProfile = 0.0f;
 std::string textBox = "";
-void ProfileInit(void){
+
+
+void Profile::Init(){
     unsigned int i;
 
     for(i = 0; i < NUM_PROFILE_SAMPLES; i++){
@@ -57,7 +59,7 @@ void ProfileInit(void){
 
     g_startProfile = GetExactTime();
 }
-void ProfileBegin(const char* name){
+void Profile::Begin(const char* name){
     unsigned int i = 0;
 
     while(i < NUM_PROFILE_SAMPLES && g_samples[i].bValid == true){
@@ -85,7 +87,7 @@ void ProfileBegin(const char* name){
     g_samples[i].fStartTime = GetExactTime();
     g_samples[i].fChildrenSampleTime = 0.0f;
 }
-void ProfileEnd(const char* name){
+void Profile::End(const char* name){
     unsigned int i = 0;
     unsigned int numParents = 0;
 
@@ -127,7 +129,7 @@ void ProfileEnd(const char* name){
         i++;
     }
 }
-void ProfileDumpOutputToBuffer(void){
+void Profile::DumpOutputToBuffer(){
     unsigned int i = 0;
 
     g_endProfile = GetExactTime();
@@ -155,8 +157,8 @@ void ProfileDumpOutputToBuffer(void){
         aveTime = minTime = maxTime = percentTime;
 
         // Add new measurement into the history and get the ave, min, and max
-        StoreProfileInHistory(g_samples[i].szName, percentTime);
-        GetProfileFromHistory(g_samples[i].szName, &aveTime, &minTime, &maxTime);
+        StoreInHistory(g_samples[i].szName, percentTime);
+        GetFromHistory(g_samples[i].szName, &aveTime, &minTime, &maxTime);
 
         // Format the data
         sprintf(ave, "%3.1f", aveTime);
@@ -184,7 +186,7 @@ void ProfileDumpOutputToBuffer(void){
         g_startProfile = GetExactTime();
     }
 }
-void StoreProfileInHistory(const char* name, float percent){
+void Profile::StoreInHistory(const char* name, float percent){
     unsigned int i = 0;
     float oldRatio;
     float newRatio = 0.8f * GetElapsedTime();
@@ -226,7 +228,7 @@ void StoreProfileInHistory(const char* name, float percent){
         assert(!"Exceeded Max Available Profile Samples!");
     }
 }
-void GetProfileFromHistory(const char* name, float* ave, float* min,
+void Profile::GetFromHistory(const char* name, float* ave, float* min,
     float* max){
     unsigned int i = 0;
     while(i < NUM_PROFILE_SAMPLES && g_history[i].bValid == true){
@@ -240,7 +242,8 @@ void GetProfileFromHistory(const char* name, float* ave, float* min,
     }
     *ave = *min = *max = 0.0f;
 }
-void ProfileDraw(void){
+void Profile::Draw(){
+    DumpOutputToBuffer(); // stop the clock and calculate all timings
     if(!textBox.empty()){
         std::cout << textBox << "\n";
     }
