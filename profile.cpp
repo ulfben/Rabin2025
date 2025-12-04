@@ -64,43 +64,47 @@ float profileStartTime = 0.0f;
 float profileEndTime = 0.0f;
 std::string textBox = "";
 
-std::optional<Sample&> find_sample(std::string_view name) noexcept{
+Sample* find_sample(std::string_view name) noexcept{
 	auto it = std::find_if(samples.begin(), samples.end(),
-		[&](const Sample& s){ return s.name == name; });
+		[&](const Sample& sample){
+			return sample.name == name;
+		});
 	if(it == samples.end()){
-		return std::nullopt;
+		return nullptr;
 	}
-	return *it;
+	return &*it;
 }
 
-std::optional<History&> find_measurements(std::string_view name) noexcept{
+History* find_measurements(std::string_view name) noexcept{
 	auto it = std::find_if(history.begin(), history.end(),
-		[&](const History& h){ return h.name == name; });
+		[&](const History& measure){
+			return measure.name == name;
+		});
 	if(it == history.end()){
-		return std::nullopt;
+		return nullptr;
 	}
-	return *it;
+	return &*it;
 }
+
 
 void Profile::Init(){
 	profileStartTime = GetExactTime();
 }
 
 void Profile::Begin(std::string_view name){
-	if(auto sample = find_sample(name)){
-		sample->open();        // optional<Sample&> -> Sample&
+	if(auto* sample = find_sample(name)){
+		sample->open();
 	} else{
 		samples.emplace_back(name);
 	}
 }
 
 void Profile::End(std::string_view name){
-	auto sample = find_sample(name);
-	if(!sample){
+	if(auto* sample = find_sample(name)){
+		sample->close();
+	} else{
 		assert(false && !"ProfileEnd() called without a ProfileBegin()");
-		return;
 	}
-	sample->close();
 }
 
 void Profile::Draw(){
@@ -160,10 +164,9 @@ void DumpOutputToBuffer(){
 }
 
 History StoreInHistory(std::string_view name, float percent){
-	float newRatio = 0.8f * GetElapsedTime();
-	newRatio = std::min(newRatio, 1.0f);
+	float newRatio = std::min(0.8f * GetElapsedTime(), 1.0f);	
 	float oldRatio = 1.0f - newRatio;
-	if(auto m = find_measurements(name)){
+	if(auto* m = find_measurements(name)){
 		m->update_values(percent, oldRatio, newRatio);
 		return *m;
 	}
