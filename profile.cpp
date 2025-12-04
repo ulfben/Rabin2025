@@ -9,19 +9,22 @@
 #include <vector>
 #include <algorithm>
 
-//TODO: invert / extract to reduce function length and scope depth.
-struct Sample;  //forward declarations
+//forward declarations
+// these types and functions are all "private" to this file so no need to put them in the header.
+struct Sample;
 unsigned count_parents() noexcept;
 Sample& closest_parent() noexcept; 
+void DumpOutputToBuffer();
+History StoreInHistory(std::string_view, float percent);
 
 struct Sample final{
-	unsigned int instances; // # of times ProfileBegin called
-	int openProfiles;              // # of times ProfileBegin w/o ProfileEnd
-	std::string_view name;               // Name of sample
-	float startTime;               // The current open profile start time
-	float accumulator;             // All samples this frame added together
-	float childrenTime;      // Time taken by all children
-	unsigned int parentCount;       // Number of profile parents
+	unsigned int instances;		// # of times ProfileBegin called
+	int openProfiles;           // # of times ProfileBegin w/o ProfileEnd
+	std::string_view name;      
+	float startTime;            
+	float accumulator;          // All samples this frame added together
+	float childrenTime;			// Time taken by all children
+	unsigned int parentCount;   // Number of profile parents
 
 	Sample(std::string_view name) noexcept :
 		instances(1),
@@ -61,44 +64,19 @@ float profileStartTime = 0.0f;
 float profileEndTime = 0.0f;
 std::string textBox = "";
 
-void Profile::Init(){
-	profileStartTime = GetExactTime();
-}
-
 auto find_sample(std::string_view name) noexcept{
 	return std::find_if(samples.begin(), samples.end(),
-		[&](const Sample& sample){
-			return sample.name == name;
-		});
+		[&](const Sample& sample){ return sample.name == name; });
 }
 
 auto find_measurements(std::string_view name) noexcept{
 	return std::find_if(history.begin(), history.end(),
-		[&](const History& measure){
-			return measure.name == name;
-		});
+		[&](const History& measure){ return measure.name == name; });
 }
 
-unsigned count_parents() noexcept{
-	return static_cast<unsigned>(
-		std::count_if(samples.begin(), samples.end(),
-		[](const Sample& inner){
-			return inner.openProfiles > 0; //any open profiles are parents
-		})
-	);
-}
 
-Sample& closest_parent() noexcept{
-	Sample* parentSample = nullptr;
-	for(auto& inner : samples){
-		if(inner.openProfiles > 0){ // Found a parent (any open profiles are parents)	
-			if(!parentSample || inner.startTime >= parentSample->startTime){
-				parentSample = &inner; // more immediate parent (later startTime)
-			}
-		}
-	}
-	assert(parentSample && "No parent found in closest_parent()");
-	return *parentSample;
+void Profile::Init(){
+	profileStartTime = GetExactTime();
 }
 
 void Profile::Begin(std::string_view name){
@@ -119,7 +97,33 @@ void Profile::End(std::string_view name){
 	sample->close();
 }
 
-void Profile::DumpOutputToBuffer(){
+void Profile::Draw(){
+	DumpOutputToBuffer(); // stop the clock and calculate all timings
+	if(!textBox.empty()){
+		std::cout << textBox << "\n";
+	}
+}
+
+unsigned count_parents() noexcept{
+	return static_cast<unsigned>(
+		std::count_if(samples.begin(), samples.end(),
+			[](const Sample& inner){ return inner.openProfiles > 0; }) //any open profiles are parents
+		);
+}
+
+Sample& closest_parent() noexcept{
+	Sample* parentSample = nullptr;
+	for(auto& inner : samples){
+		if(inner.openProfiles < 1){ continue; } // all open profiles are parents	
+		if(!parentSample || inner.startTime >= parentSample->startTime){
+			parentSample = &inner; // more immediate parent (later startTime)
+		}
+	}
+	assert(parentSample && "No parent found in closest_parent()");
+	return *parentSample;
+}
+
+void DumpOutputToBuffer(){
 	profileEndTime = GetExactTime();
 	textBox.clear();
 	textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
@@ -149,13 +153,9 @@ void Profile::DumpOutputToBuffer(){
 	profileStartTime = GetExactTime();
 }
 
-History Profile::StoreInHistory(std::string_view name, float percent){
-	float newRatio = 0.8f * GetElapsedTime();
-	if(newRatio > 1.0f){
-		newRatio = 1.0f;
-	}
+History StoreInHistory(std::string_view name, float percent){
+	float newRatio = std::max(0.8f * GetElapsedTime(), 1.0f);	
 	float oldRatio = 1.0f - newRatio;
-
 	auto measures = find_measurements(name);
 	if(measures == history.end()){
 		history.emplace_back(name, percent);
@@ -163,11 +163,4 @@ History Profile::StoreInHistory(std::string_view name, float percent){
 	}
 	measures->update_values(percent, oldRatio, newRatio);
 	return *measures;
-}
-
-void Profile::Draw(){
-	DumpOutputToBuffer(); // stop the clock and calculate all timings
-	if(!textBox.empty()){
-		std::cout << textBox << "\n";
-	}
 }

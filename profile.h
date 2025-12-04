@@ -34,14 +34,10 @@ struct History final{
 	}
 };
 
-struct Profile{
-	static void Init();
-	static void Begin(std::string_view name);
-	static void End(std::string_view name);
-	static void Draw();
-
-private: 
-	static void DumpOutputToBuffer();
-	static History StoreInHistory(std::string_view, float percent);	
+namespace Profile{
+	void Init();
+	void Begin(std::string_view name);
+	void End(std::string_view name);
+	void Draw();
 };
 #endif
