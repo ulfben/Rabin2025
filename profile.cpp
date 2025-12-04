@@ -8,6 +8,21 @@
 #include <stdio.h>
 #include <string.h>
 
+//TODO: replace all .h C-library headers with C++ library headers
+//TODO: replace all character arrays with std::string or std::string_view
+//TODO: replace all strncmp with operator==... 
+//TODO: declare structs using C++ syntax instead of C syntax. 
+//TODO: give structs default values and/or constructor to initialize themselves properly
+//TODO: bValid is a smell. An existing object should always be valid. See if we can remove the possiblity of invalid object in the code. 
+//TODO: replace macros with constexpr constants
+//TODO: replace C array with std::array or std::vector
+//TODO:     in fact; fixed size array is why bValid exist. Replace with vector so we can add and remove instances instead. No more bvalid necessary.
+//TODO: replace all loops i < NUM_PROFILE_SAMPLES with ranged for
+//TODO: replace all while->if with std::find_if
+//TODO: replace sprintf with std::format
+//TODO: invert / extract to reduce function length and scope depth.
+//TODO: rename to remove hungarian notation. 
+
 typedef struct{
     bool bValid;                    // Whether this data is valid
     unsigned int iProfileInstances; // # of times ProfileBegin called
