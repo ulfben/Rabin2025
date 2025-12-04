@@ -12,28 +12,27 @@
 #define _PROFILE_H
 #include <string_view>
 
-//TODO: output arguments (GetProfileFromHistory) should be return values
 //TODO: which ones can be noexcept? 
 
 struct History final{
 	std::string_view name; // Name of the sample
 	float average;       // Average time per frame (percentage)
-	float min;       // Minimum time per frame (percentage)
-	float max;       // Maximum time per frame (percentage)
+	float minTime;       // Minimum time per frame (percentage)
+	float maxTime;       // Maximum time per frame (percentage)
 
 	History(std::string_view name, float percent) noexcept :
 		name(name),
 		average(percent),
-		min(percent),
-		max(percent){}
+		minTime(percent),
+		maxTime(percent){}
 
 	void update_values(float percent, float oldRatio, float newRatio) noexcept{
 		average = (average * oldRatio) + (percent * newRatio);
-		min = (percent < min) ? percent : (min * oldRatio) + (percent * newRatio);
-		if(min < 0.0f){
-			min = 0.0f;
+		minTime = (percent < minTime) ? percent : (minTime * oldRatio) + (percent * newRatio);
+		if(minTime < 0.0f){
+			minTime = 0.0f;
 		}
-		max = (percent > max) ? percent : (max * oldRatio) + (percent * newRatio);
+		maxTime = (percent > maxTime) ? percent : (maxTime * oldRatio) + (percent * newRatio);
 	}
 };
 

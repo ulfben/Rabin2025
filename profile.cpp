@@ -11,9 +11,6 @@
 #include <vector>
 #include <algorithm>
 
-//TODO: replace all character arrays with std::string or std::string_view
-//TODO: replace all while->if with std::find_if
-//TODO: replace sprintf with std::format
 //TODO: invert / extract to reduce function length and scope depth.
 
 struct Sample final{
@@ -97,63 +94,41 @@ void Profile::End(std::string_view name){
 			}
 		}
 		indx++;
-	}
-
-	// Remember the current number of parents of the sample
+	}	
 	sample->parentCount = numParents;
-
 	if(parent >= 0){ // Record this time in fChildrenSampleTime (add it in)
-		samples[parent].childrenTime +=
-			fEndTime - sample->startTime;
-	}
-
-	// Save sample time in accumulator
+		samples[parent].childrenTime += fEndTime - sample->startTime;
+	}	
 	sample->accumulator += fEndTime - sample->startTime;
 }
-
 
 void Profile::DumpOutputToBuffer(){
 	profileEndTime = GetExactTime();
 	textBox.clear();
 	textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
 	textBox.append("--------------------------------------------\n");
-
 	for(auto& sample : samples){				
-		char line[256], name[256], indentedName[256];
-		char ave[16], min[16], max[16], num[16];
-
 		if(sample.openProfiles < 0){
 			assert(!"ProfileEnd() called without a ProfileBegin()");
 		} else if(sample.openProfiles > 0){
 			assert(!"ProfileBegin() called without a ProfileEnd()");
 		}
-
 		float sampleTime = sample.accumulator - sample.childrenTime;
-		float percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;	
-				
-		auto data = StoreInHistory(sample.name, percentTime);
-		float aveTime = data.average;
-		float minTime = data.min;
-		float maxTime = data.max;
-
-		// Format the data
-		sprintf(ave, "%3.1f", aveTime);
-		sprintf(min, "%3.1f", minTime);
-		sprintf(max, "%3.1f", maxTime);
-		sprintf(num, "%3d", sample.instances);
-
-		strcpy(indentedName, sample.name.data());
-		for(unsigned indent = 0; indent < sample.parentCount; indent++){
-			sprintf(name, "   %s", indentedName);
-			strcpy(indentedName, name);
-		}
-
-		sprintf(line, "%5s : %5s : %5s : %3s : %s\n", ave, min, max, num,
-			indentedName);
-		textBox.append(line); // Send the line to text buffer		
-	}
-	// Reset samples for next frame
-	samples.clear();
+		float percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;					
+		auto data = StoreInHistory(sample.name, percentTime);				 
+		
+		std::string indentedName = std::string(sample.name);
+		indentedName.insert(0, 3 * sample.parentCount, ' '); // Indent the name based on parentCount (3 spaces per level)				
+		textBox.append(std::format( // Directly format the numbers with width and precision 
+			"{:5.1f} : {:5.1f} : {:5.1f} : {:3d} : {}\n", //Equivalent to the old "%5s" around "%3.1f" combo.
+			data.average,
+			data.minTime,
+			data.maxTime,
+			sample.instances,
+			indentedName
+		));
+	}	
+	samples.clear(); // Reset samples for next frame
 	profileStartTime = GetExactTime();
 }
 
