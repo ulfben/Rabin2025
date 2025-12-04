@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <optional>
 
 //forward declarations
 // these types and functions are all "private" to this file so no need to put them in the header.
@@ -63,36 +64,42 @@ float profileStartTime = 0.0f;
 float profileEndTime = 0.0f;
 std::string textBox = "";
 
-auto find_sample(std::string_view name) noexcept{
-	return std::find_if(samples.begin(), samples.end(),
-		[&](const Sample& sample){ return sample.name == name; });
+std::optional<Sample&> find_sample(std::string_view name) noexcept{
+	auto it = std::find_if(samples.begin(), samples.end(),
+		[&](const Sample& s){ return s.name == name; });
+	if(it == samples.end()){
+		return std::nullopt;
+	}
+	return *it;
 }
 
-auto find_measurements(std::string_view name) noexcept{
-	return std::find_if(history.begin(), history.end(),
-		[&](const History& measure){ return measure.name == name; });
+std::optional<History&> find_measurements(std::string_view name) noexcept{
+	auto it = std::find_if(history.begin(), history.end(),
+		[&](const History& h){ return h.name == name; });
+	if(it == history.end()){
+		return std::nullopt;
+	}
+	return *it;
 }
-
 
 void Profile::Init(){
 	profileStartTime = GetExactTime();
 }
 
 void Profile::Begin(std::string_view name){
-	auto sample = find_sample(name);
-	if(sample == samples.end()){
-		samples.emplace_back(name); //create new sample with this name
-		return;
+	if(auto sample = find_sample(name)){
+		sample->open();        // optional<Sample&> -> Sample&
+	} else{
+		samples.emplace_back(name);
 	}
-	sample->open();	
 }
 
 void Profile::End(std::string_view name){
 	auto sample = find_sample(name);
-	if(sample == samples.end()){
+	if(!sample){
 		assert(false && !"ProfileEnd() called without a ProfileBegin()");
 		return;
-	}	
+	}
 	sample->close();
 }
 
@@ -153,13 +160,13 @@ void DumpOutputToBuffer(){
 }
 
 History StoreInHistory(std::string_view name, float percent){
-	float newRatio = std::max(0.8f * GetElapsedTime(), 1.0f);	
+	float newRatio = 0.8f * GetElapsedTime();
+	newRatio = std::min(newRatio, 1.0f);
 	float oldRatio = 1.0f - newRatio;
-	auto measures = find_measurements(name);
-	if(measures == history.end()){
-		history.emplace_back(name, percent);
-		return history.back();
+	if(auto m = find_measurements(name)){
+		m->update_values(percent, oldRatio, newRatio);
+		return *m;
 	}
-	measures->update_values(percent, oldRatio, newRatio);
-	return *measures;
+	history.emplace_back(name, percent);
+	return history.back();
 }
