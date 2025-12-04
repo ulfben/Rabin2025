@@ -12,92 +12,87 @@
 #include <algorithm>
 
 //TODO: replace all character arrays with std::string or std::string_view
-//TODO: bValid is a smell. An existing object should always be valid. See if we can remove the possiblity of invalid object in the code. 
-//TODO: replace std::array with std::vector
-//TODO: replace all loops i < NUM_PROFILE_SAMPLES with ranged for
 //TODO: replace all while->if with std::find_if
 //TODO: replace sprintf with std::format
 //TODO: invert / extract to reduce function length and scope depth.
-//TODO: rename to remove hungarian notation. 
 
 struct Sample final{	
-	unsigned int iProfileInstances; // # of times ProfileBegin called
-	int iOpenProfiles;              // # of times ProfileBegin w/o ProfileEnd
-	std::string_view szName;               // Name of sample
-	float fStartTime;               // The current open profile start time
-	float fAccumulator;             // All samples this frame added together
-	float fChildrenSampleTime;      // Time taken by all children
-	unsigned int iNumParents;       // Number of profile parents
+	unsigned int instances; // # of times ProfileBegin called
+	int openProfiles;              // # of times ProfileBegin w/o ProfileEnd
+	std::string_view name;               // Name of sample
+	float startTime;               // The current open profile start time
+	float accumulator;             // All samples this frame added together
+	float childrenTime;      // Time taken by all children
+	unsigned int parentCount;       // Number of profile parents
 	
 	Sample(std::string_view name) noexcept :		
-		iProfileInstances(1),
-		iOpenProfiles(1),
-		szName(name),
-		fStartTime(GetExactTime()),
-		fAccumulator(0.0f),
-		fChildrenSampleTime(0.0f),
-		iNumParents(0){}
+		instances(1),
+		openProfiles(1),
+		name(name),
+		startTime(GetExactTime()),
+		accumulator(0.0f),
+		childrenTime(0.0f),
+		parentCount(0){}
 };
 
 struct History final{	
-	std::string_view szName; // Name of the sample
-	float fAve;       // Average time per frame (percentage)
-	float fMin;       // Minimum time per frame (percentage)
-	float fMax;       // Maximum time per frame (percentage)
+	std::string_view name; // Name of the sample
+	float average;       // Average time per frame (percentage)
+	float min;       // Minimum time per frame (percentage)
+	float max;       // Maximum time per frame (percentage)
 	
 	History(std::string_view name, float percent) noexcept :		
-		szName(name),
-		fAve(percent),
-		fMin(percent),
-		fMax(percent){}
+		name(name),
+		average(percent),
+		min(percent),
+		max(percent){}
 };
 
-std::vector<Sample> g_samples{};
-std::vector<History> g_history{};
-
-float g_startProfile = 0.0f;
-float g_endProfile = 0.0f;
+std::vector<Sample> samples{};
+std::vector<History> history{};
+float profileStartTime = 0.0f;
+float profileEndTime = 0.0f;
 std::string textBox = "";
 
 
 void Profile::Init(){
-	g_startProfile = GetExactTime();
+	profileStartTime = GetExactTime();
 }
 void Profile::Begin(std::string_view name){
 	//TODO: find_if
-	for(auto& sample : g_samples){
-		if(sample.szName == name){
+	for(auto& sample : samples){
+		if(sample.name == name){
 		  // Found the sample
-			sample.iOpenProfiles++;
-			sample.iProfileInstances++;
-			sample.fStartTime = GetExactTime();
-			assert(sample.iOpenProfiles == 1); // max 1 open at once
+			sample.openProfiles++;
+			sample.instances++;
+			sample.startTime = GetExactTime();
+			assert(sample.openProfiles == 1); // max 1 open at once
 			return;
 		}
 	}
-	g_samples.emplace_back(name); //create new sample with this name
+	samples.emplace_back(name); //create new sample with this name
 }
 
 void Profile::End(std::string_view name){
 	unsigned int numParents = 0;
-	for(auto& sample : g_samples){ //TODO: find_if
-		if(sample.szName != name){
+	for(auto& sample : samples){ //TODO: find_if
+		if(sample.name != name){
 			continue;
 		}
 		unsigned int indx = 0;
 		int parent = -1;
 		float fEndTime = GetExactTime();
-		sample.iOpenProfiles--;
+		sample.openProfiles--;
 
 		//TODO: extract method to reduce nesting, use algorithm
 		// Count all parents and find the immediate parent
-		for(auto& inner : g_samples){		
-			if(inner.iOpenProfiles >
+		for(auto& inner : samples){		
+			if(inner.openProfiles >
 				0){ // Found a parent (any open profiles are parents)
 				numParents++;
 				if(parent < 0){ // Replace invalid parent (index)
 					parent = indx;
-				} else if(inner.fStartTime >= g_samples[parent].fStartTime){ // Replace with more immediate parent
+				} else if(inner.startTime >= samples[parent].startTime){ // Replace with more immediate parent
 					parent = indx;
 				}
 			}
@@ -105,57 +100,57 @@ void Profile::End(std::string_view name){
 		}
 
 		// Remember the current number of parents of the sample
-		sample.iNumParents = numParents;
+		sample.parentCount = numParents;
 
 		if(parent >= 0){ // Record this time in fChildrenSampleTime (add it in)
-			g_samples[parent].fChildrenSampleTime +=
-				fEndTime - sample.fStartTime;
+			samples[parent].childrenTime +=
+				fEndTime - sample.startTime;
 		}
 
 		// Save sample time in accumulator
-		sample.fAccumulator += fEndTime - sample.fStartTime;
+		sample.accumulator += fEndTime - sample.startTime;
 		return;
 	}
 }
 void Profile::DumpOutputToBuffer(){
 	unsigned int i = 0;
 
-	g_endProfile = GetExactTime();
+	profileEndTime = GetExactTime();
 
 	textBox.clear();
 
 	textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
 	textBox.append("--------------------------------------------\n");
 
-	for(auto& sample : g_samples){
+	for(auto& sample : samples){
 		unsigned int indent = 0;
 		float sampleTime, percentTime, aveTime, minTime, maxTime;
 		char line[256], name[256], indentedName[256];
 		char ave[16], min[16], max[16], num[16];
 
-		if(sample.iOpenProfiles < 0){
+		if(sample.openProfiles < 0){
 			assert(!"ProfileEnd() called without a ProfileBegin()");
-		} else if(sample.iOpenProfiles > 0){
+		} else if(sample.openProfiles > 0){
 			assert(!"ProfileBegin() called without a ProfileEnd()");
 		}
 
-		sampleTime = sample.fAccumulator - sample.fChildrenSampleTime;
-		percentTime = (sampleTime / (g_endProfile - g_startProfile)) * 100.0f;
+		sampleTime = sample.accumulator - sample.childrenTime;
+		percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;
 
 		aveTime = minTime = maxTime = percentTime;
 
 		// Add new measurement into the history and get the ave, min, and max
-		StoreInHistory(sample.szName, percentTime);
-		GetFromHistory(sample.szName, &aveTime, &minTime, &maxTime);
+		StoreInHistory(sample.name, percentTime);
+		GetFromHistory(sample.name, &aveTime, &minTime, &maxTime);
 
 		// Format the data
 		sprintf(ave, "%3.1f", aveTime);
 		sprintf(min, "%3.1f", minTime);
 		sprintf(max, "%3.1f", maxTime);
-		sprintf(num, "%3d", sample.iProfileInstances);
+		sprintf(num, "%3d", sample.instances);
 
-		strcpy(indentedName, sample.szName.data());
-		for(indent = 0; indent < sample.iNumParents; indent++){
+		strcpy(indentedName, sample.name.data());
+		for(indent = 0; indent < sample.parentCount; indent++){
 			sprintf(name, "   %s", indentedName);
 			strcpy(indentedName, name);
 		}
@@ -166,8 +161,8 @@ void Profile::DumpOutputToBuffer(){
 		i++;
 	}
 	// Reset samples for next frame
-	g_samples.clear();
-	g_startProfile = GetExactTime();
+	samples.clear();
+	profileStartTime = GetExactTime();
 }
 
 void Profile::StoreInHistory(std::string_view name, float percent){
@@ -179,46 +174,46 @@ void Profile::StoreInHistory(std::string_view name, float percent){
 	}
 	oldRatio = 1.0f - newRatio;
 
-	for(auto& history : g_history){
-		if(history.szName != name){ //TODO: find_if
+	for(auto& measures : history){
+		if(measures.name != name){ //TODO: find_if
 			continue;
 		}
 		// Found the sample
-		history.fAve = (history.fAve * oldRatio) + (percent * newRatio);
-		if(percent < history.fMin){
-			history.fMin = percent;
+		measures.average = (measures.average * oldRatio) + (percent * newRatio);
+		if(percent < measures.min){
+			measures.min = percent;
 		} else{
-			history.fMin =
-				(history.fMin * oldRatio) + (percent * newRatio);
+			measures.min =
+				(measures.min * oldRatio) + (percent * newRatio);
 		}
 
-		if(history.fMin < 0.0f){
-			history.fMin = 0.0f;
+		if(measures.min < 0.0f){
+			measures.min = 0.0f;
 		}
 
-		if(percent > history.fMax){
-			history.fMax = percent;
+		if(percent > measures.max){
+			measures.max = percent;
 		} else{
-			history.fMax =
-				(history.fMax * oldRatio) + (percent * newRatio);
+			measures.max =
+				(measures.max * oldRatio) + (percent * newRatio);
 		}
 		return;
 	}
-	g_history.emplace_back(name, percent);
+	history.emplace_back(name, percent);
 }
 void Profile::GetFromHistory(std::string_view name, float* ave, float* min,float* max){	
-	auto iter = std::find_if(g_history.begin(), g_history.end(),
-		[&](const History& history) {
-			return history.szName == name;
+	auto iter = std::find_if(history.begin(), history.end(),
+		[&](const History& measure) {
+			return measure.name == name;
 		});
 
-	if(iter == g_history.end()){
+	if(iter == history.end()){
 		*ave = *min = *max = 0.0f;
 		return;
 	}		
-	*ave = iter->fAve;
-	*min = iter->fMin;
-	*max = iter->fMax;
+	*ave = iter->average;
+	*min = iter->min;
+	*max = iter->max;
 }
 
 void Profile::Draw(){
