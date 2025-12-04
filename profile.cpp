@@ -4,13 +4,12 @@
 #include "custom_time.h"
 #include <iostream>
 #include <string>
-#include <assert.h>
-#include <stdio.h>
-#include <string.h>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string_view>
 
-//TODO: replace all .h C-library headers with C++ library headers
 //TODO: replace all character arrays with std::string or std::string_view
-//TODO: replace all strncmp with operator==... 
 //TODO: declare structs using C++ syntax instead of C syntax. 
 //TODO: give structs default values and/or constructor to initialize themselves properly
 //TODO: bValid is a smell. An existing object should always be valid. See if we can remove the possiblity of invalid object in the code. 
@@ -27,7 +26,7 @@ typedef struct{
     bool bValid;                    // Whether this data is valid
     unsigned int iProfileInstances; // # of times ProfileBegin called
     int iOpenProfiles;              // # of times ProfileBegin w/o ProfileEnd
-    char szName[256];               // Name of sample
+    std::string_view szName;               // Name of sample
     float fStartTime;               // The current open profile start time
     float fAccumulator;             // All samples this frame added together
     float fChildrenSampleTime;      // Time taken by all children
@@ -36,7 +35,7 @@ typedef struct{
 
 typedef struct{
     bool bValid;      // Whether the data is valid
-    char szName[256]; // Name of the sample
+    std::string_view szName; // Name of the sample
     float fAve;       // Average time per frame (percentage)
     float fMin;       // Minimum time per frame (percentage)
     float fMax;       // Maximum time per frame (percentage)
@@ -59,11 +58,11 @@ void Profile::Init(){
 
     g_startProfile = GetExactTime();
 }
-void Profile::Begin(const char* name){
+void Profile::Begin(std::string_view name){
     unsigned int i = 0;
 
     while(i < NUM_PROFILE_SAMPLES && g_samples[i].bValid == true){
-        if(strcmp(g_samples[i].szName, name) == 0){
+        if(g_samples[i].szName == name){
           // Found the sample
             g_samples[i].iOpenProfiles++;
             g_samples[i].iProfileInstances++;
@@ -79,7 +78,7 @@ void Profile::Begin(const char* name){
         return;
     }
 
-    strcpy(g_samples[i].szName, name);
+    g_samples[i].szName = name;
     g_samples[i].bValid = true;
     g_samples[i].iOpenProfiles = 1;
     g_samples[i].iProfileInstances = 1;
@@ -87,12 +86,12 @@ void Profile::Begin(const char* name){
     g_samples[i].fStartTime = GetExactTime();
     g_samples[i].fChildrenSampleTime = 0.0f;
 }
-void Profile::End(const char* name){
+void Profile::End(std::string_view name){
     unsigned int i = 0;
     unsigned int numParents = 0;
 
     while(i < NUM_PROFILE_SAMPLES && g_samples[i].bValid == true){
-        if(strcmp(g_samples[i].szName, name) == 0){ // Found the sample
+        if(g_samples[i].szName == name){ // Found the sample
             unsigned int inner = 0;
             int parent = -1;
             float fEndTime = GetExactTime();
@@ -166,7 +165,7 @@ void Profile::DumpOutputToBuffer(){
         sprintf(max, "%3.1f", maxTime);
         sprintf(num, "%3d", g_samples[i].iProfileInstances);
 
-        strcpy(indentedName, g_samples[i].szName);
+        strcpy(indentedName, g_samples[i].szName.data());
         for(indent = 0; indent < g_samples[i].iNumParents; indent++){
             sprintf(name, "   %s", indentedName);
             strcpy(indentedName, name);
@@ -186,7 +185,7 @@ void Profile::DumpOutputToBuffer(){
         g_startProfile = GetExactTime();
     }
 }
-void Profile::StoreInHistory(const char* name, float percent){
+void Profile::StoreInHistory(std::string_view name, float percent){
     unsigned int i = 0;
     float oldRatio;
     float newRatio = 0.8f * GetElapsedTime();
@@ -196,7 +195,7 @@ void Profile::StoreInHistory(const char* name, float percent){
     oldRatio = 1.0f - newRatio;
 
     while(i < NUM_PROFILE_SAMPLES && g_history[i].bValid == true){
-        if(strcmp(g_history[i].szName, name) == 0){ // Found the sample
+        if(g_history[i].szName == name){ // Found the sample
             g_history[i].fAve = (g_history[i].fAve * oldRatio) + (percent * newRatio);
             if(percent < g_history[i].fMin){
                 g_history[i].fMin = percent;
@@ -221,18 +220,18 @@ void Profile::StoreInHistory(const char* name, float percent){
     }
 
     if(i < NUM_PROFILE_SAMPLES){ // Add to history
-        strcpy(g_history[i].szName, name);
+        g_history[i].szName = name;
         g_history[i].bValid = true;
         g_history[i].fAve = g_history[i].fMin = g_history[i].fMax = percent;
     } else{
         assert(!"Exceeded Max Available Profile Samples!");
     }
 }
-void Profile::GetFromHistory(const char* name, float* ave, float* min,
+void Profile::GetFromHistory(std::string_view name, float* ave, float* min,
     float* max){
     unsigned int i = 0;
     while(i < NUM_PROFILE_SAMPLES && g_history[i].bValid == true){
-        if(strcmp(g_history[i].szName, name) == 0){ // Found the sample
+        if(g_history[i].szName == name){ // Found the sample
             *ave = g_history[i].fAve;
             *min = g_history[i].fMin;
             *max = g_history[i].fMax;
