@@ -35,28 +35,6 @@ struct Sample final{
 		parentCount(0){}
 };
 
-struct History final{
-	std::string_view name; // Name of the sample
-	float average;       // Average time per frame (percentage)
-	float min;       // Minimum time per frame (percentage)
-	float max;       // Maximum time per frame (percentage)
-
-	History(std::string_view name, float percent) noexcept :
-		name(name),
-		average(percent),
-		min(percent),
-		max(percent){}
-
-	void update_values(float percent, float oldRatio, float newRatio) noexcept{
-		average = (average * oldRatio) + (percent * newRatio);		
-		min = (percent < min) ? percent : (min * oldRatio) + (percent * newRatio);
-		if(min < 0.0f){
-			min = 0.0f;
-		}
-		max = (percent > max) ? percent : (max * oldRatio) + (percent * newRatio);
-	}
-};
-
 std::vector<Sample> samples{};
 std::vector<History> history{};
 float profileStartTime = 0.0f;
@@ -135,18 +113,12 @@ void Profile::End(std::string_view name){
 
 
 void Profile::DumpOutputToBuffer(){
-	unsigned int i = 0;
-
 	profileEndTime = GetExactTime();
-
 	textBox.clear();
-
 	textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
 	textBox.append("--------------------------------------------\n");
 
-	for(auto& sample : samples){
-		unsigned int indent = 0;
-		float sampleTime, percentTime, aveTime, minTime, maxTime;
+	for(auto& sample : samples){				
 		char line[256], name[256], indentedName[256];
 		char ave[16], min[16], max[16], num[16];
 
@@ -156,14 +128,13 @@ void Profile::DumpOutputToBuffer(){
 			assert(!"ProfileBegin() called without a ProfileEnd()");
 		}
 
-		sampleTime = sample.accumulator - sample.childrenTime;
-		percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;
-
-		aveTime = minTime = maxTime = percentTime;
-
-		// Add new measurement into the history and get the ave, min, and max
-		StoreInHistory(sample.name, percentTime);
-		GetFromHistory(sample.name, &aveTime, &minTime, &maxTime);
+		float sampleTime = sample.accumulator - sample.childrenTime;
+		float percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;	
+				
+		auto data = StoreInHistory(sample.name, percentTime);
+		float aveTime = data.average;
+		float minTime = data.min;
+		float maxTime = data.max;
 
 		// Format the data
 		sprintf(ave, "%3.1f", aveTime);
@@ -172,22 +143,21 @@ void Profile::DumpOutputToBuffer(){
 		sprintf(num, "%3d", sample.instances);
 
 		strcpy(indentedName, sample.name.data());
-		for(indent = 0; indent < sample.parentCount; indent++){
+		for(unsigned indent = 0; indent < sample.parentCount; indent++){
 			sprintf(name, "   %s", indentedName);
 			strcpy(indentedName, name);
 		}
 
 		sprintf(line, "%5s : %5s : %5s : %3s : %s\n", ave, min, max, num,
 			indentedName);
-		textBox.append(line); // Send the line to text buffer
-		i++;
+		textBox.append(line); // Send the line to text buffer		
 	}
 	// Reset samples for next frame
 	samples.clear();
 	profileStartTime = GetExactTime();
 }
 
-void Profile::StoreInHistory(std::string_view name, float percent){	
+History Profile::StoreInHistory(std::string_view name, float percent){	
 	float newRatio = 0.8f * GetElapsedTime();
 	if(newRatio > 1.0f){
 		newRatio = 1.0f;
@@ -197,20 +167,10 @@ void Profile::StoreInHistory(std::string_view name, float percent){
 	auto measures = find_measurements(name);
 	if(measures == history.end()){
 		history.emplace_back(name, percent);
-		return;
+		return history.back();
 	}
 	measures->update_values(percent, oldRatio, newRatio);
-}
-
-void Profile::GetFromHistory(std::string_view name, float* ave, float* min, float* max){
-	auto iter = find_measurements(name);
-	if(iter == history.end()){
-		*ave = *min = *max = 0.0f;
-		return;
-	}
-	*ave = iter->average;
-	*min = iter->min;
-	*max = iter->max;
+	return *measures;
 }
 
 void Profile::Draw(){
