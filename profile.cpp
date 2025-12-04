@@ -3,7 +3,6 @@
 #include "custom_time.h"
 #include "profile.h"
 #include <array>
-#include <array>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -22,7 +21,7 @@
 //TODO: rename to remove hungarian notation. 
 
 struct Sample{
-    bool bValid;                    // Whether this data is valid
+    bool bValid = false;                    // Whether this data is valid
     unsigned int iProfileInstances; // # of times ProfileBegin called
     int iOpenProfiles;              // # of times ProfileBegin w/o ProfileEnd
     std::string_view szName;               // Name of sample
@@ -30,6 +29,19 @@ struct Sample{
     float fAccumulator;             // All samples this frame added together
     float fChildrenSampleTime;      // Time taken by all children
     unsigned int iNumParents;       // Number of profile parents
+    
+	Sample() = default; //TODO: temporary! only needed until we can replace std::array with std::vector
+
+    Sample(std::string_view name): 
+        bValid(true),
+        iProfileInstances(1),
+        iOpenProfiles(1),
+        szName(name),
+        fStartTime(GetExactTime()),
+        fAccumulator(0.0f),
+        fChildrenSampleTime(0.0f),
+		iNumParents(0)
+    {}
 };
 
 struct SampleHistory{
@@ -51,11 +63,9 @@ std::string textBox = "";
 void Profile::Init(){
     unsigned int i;
 
-    for(i = 0; i < NUM_PROFILE_SAMPLES; i++){
-        g_samples[i].bValid = false;
+    for(i = 0; i < NUM_PROFILE_SAMPLES; i++){       
         g_history[i].bValid = false;
     }
-
     g_startProfile = GetExactTime();
 }
 void Profile::Begin(std::string_view name){
@@ -77,14 +87,7 @@ void Profile::Begin(std::string_view name){
         assert(!"Exceeded Max Available Profile Samples");
         return;
     }
-
-    g_samples[i].szName = name;
-    g_samples[i].bValid = true;
-    g_samples[i].iOpenProfiles = 1;
-    g_samples[i].iProfileInstances = 1;
-    g_samples[i].fAccumulator = 0.0f;
-    g_samples[i].fStartTime = GetExactTime();
-    g_samples[i].fChildrenSampleTime = 0.0f;
+    g_samples[i] = Sample(name);
 }
 void Profile::End(std::string_view name){
     unsigned int i = 0;
