@@ -11,7 +11,6 @@
 #include <string_view>
 
 //TODO: replace all character arrays with std::string or std::string_view
-//TODO: give structs default values and/or constructor to initialize themselves properly
 //TODO: bValid is a smell. An existing object should always be valid. See if we can remove the possiblity of invalid object in the code. 
 //TODO: replace std::array with std::vector
 //TODO: replace all loops i < NUM_PROFILE_SAMPLES with ranged for
@@ -20,7 +19,7 @@
 //TODO: invert / extract to reduce function length and scope depth.
 //TODO: rename to remove hungarian notation. 
 
-struct Sample{
+struct Sample final{
     bool bValid = false;                    // Whether this data is valid
     unsigned int iProfileInstances; // # of times ProfileBegin called
     int iOpenProfiles;              // # of times ProfileBegin w/o ProfileEnd
@@ -32,7 +31,7 @@ struct Sample{
     
 	Sample() = default; //TODO: temporary! only needed until we can replace std::array with std::vector
 
-    Sample(std::string_view name): 
+    Sample(std::string_view name) noexcept :
         bValid(true),
         iProfileInstances(1),
         iOpenProfiles(1),
@@ -44,16 +43,26 @@ struct Sample{
     {}
 };
 
-struct SampleHistory{
-    bool bValid;      // Whether the data is valid
+struct History final{
+    bool bValid = false;      // Whether the data is valid
     std::string_view szName; // Name of the sample
     float fAve;       // Average time per frame (percentage)
     float fMin;       // Minimum time per frame (percentage)
     float fMax;       // Maximum time per frame (percentage)
+
+	History() = default; //TODO: temporary! only needed until we can replace std::array with std::vector
+
+    History(std::string_view name, float percent) noexcept:
+        bValid(true),
+        szName(name),
+        fAve(percent),
+        fMin(percent),
+        fMax(percent)
+	{}
 };
 constexpr auto NUM_PROFILE_SAMPLES = 50;
 std::array<Sample, NUM_PROFILE_SAMPLES> g_samples{};
-std::array<SampleHistory, NUM_PROFILE_SAMPLES> g_history;
+std::array<History, NUM_PROFILE_SAMPLES> g_history;
 
 float g_startProfile = 0.0f;
 float g_endProfile = 0.0f;
@@ -223,9 +232,7 @@ void Profile::StoreInHistory(std::string_view name, float percent){
     }
 
     if(i < NUM_PROFILE_SAMPLES){ // Add to history
-        g_history[i].szName = name;
-        g_history[i].bValid = true;
-        g_history[i].fAve = g_history[i].fMin = g_history[i].fMax = percent;
+        g_history[i] = History(name, percent);        
     } else{
         assert(!"Exceeded Max Available Profile Samples!");
     }
