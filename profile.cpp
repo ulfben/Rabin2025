@@ -1,28 +1,27 @@
 #define _CRT_SECURE_NO_WARNINGS
 
-#include "profile.h"
 #include "custom_time.h"
-#include <iostream>
-#include <string>
+#include "profile.h"
+#include <array>
+#include <array>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <iostream>
+#include <string>
 #include <string_view>
 
 //TODO: replace all character arrays with std::string or std::string_view
-//TODO: declare structs using C++ syntax instead of C syntax. 
 //TODO: give structs default values and/or constructor to initialize themselves properly
 //TODO: bValid is a smell. An existing object should always be valid. See if we can remove the possiblity of invalid object in the code. 
-//TODO: replace macros with constexpr constants
-//TODO: replace C array with std::array or std::vector
-//TODO:     in fact; fixed size array is why bValid exist. Replace with vector so we can add and remove instances instead. No more bvalid necessary.
+//TODO: replace std::array with std::vector
 //TODO: replace all loops i < NUM_PROFILE_SAMPLES with ranged for
 //TODO: replace all while->if with std::find_if
 //TODO: replace sprintf with std::format
 //TODO: invert / extract to reduce function length and scope depth.
 //TODO: rename to remove hungarian notation. 
 
-typedef struct{
+struct Sample{
     bool bValid;                    // Whether this data is valid
     unsigned int iProfileInstances; // # of times ProfileBegin called
     int iOpenProfiles;              // # of times ProfileBegin w/o ProfileEnd
@@ -31,18 +30,19 @@ typedef struct{
     float fAccumulator;             // All samples this frame added together
     float fChildrenSampleTime;      // Time taken by all children
     unsigned int iNumParents;       // Number of profile parents
-} Sample;
+};
 
-typedef struct{
+struct SampleHistory{
     bool bValid;      // Whether the data is valid
     std::string_view szName; // Name of the sample
     float fAve;       // Average time per frame (percentage)
     float fMin;       // Minimum time per frame (percentage)
     float fMax;       // Maximum time per frame (percentage)
-} SampleHistory;
-#define NUM_PROFILE_SAMPLES 50
-Sample g_samples[NUM_PROFILE_SAMPLES];
-SampleHistory g_history[NUM_PROFILE_SAMPLES];
+};
+constexpr auto NUM_PROFILE_SAMPLES = 50;
+std::array<Sample, NUM_PROFILE_SAMPLES> g_samples{};
+std::array<SampleHistory, NUM_PROFILE_SAMPLES> g_history;
+
 float g_startProfile = 0.0f;
 float g_endProfile = 0.0f;
 std::string textBox = "";
