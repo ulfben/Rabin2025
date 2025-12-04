@@ -58,19 +58,24 @@ std::string textBox = "";
 void Profile::Init(){
 	profileStartTime = GetExactTime();
 }
-void Profile::Begin(std::string_view name){
-	//TODO: find_if
-	for(auto& sample : samples){
-		if(sample.name == name){
-		  // Found the sample
-			sample.openProfiles++;
-			sample.instances++;
-			sample.startTime = GetExactTime();
-			assert(sample.openProfiles == 1); // max 1 open at once
-			return;
-		}
-	}
-	samples.emplace_back(name); //create new sample with this name
+
+auto find_sample(std::string_view name) {
+	return std::find_if(samples.begin(), samples.end(),
+		[&](const Sample& sample) {
+			return sample.name == name;
+		});
+}
+
+void Profile::Begin(std::string_view name){	
+	auto sample = find_sample(name);
+	if(sample == samples.end()){
+		samples.emplace_back(name); //create new sample with this name
+		return;
+	}	
+	sample->openProfiles++;
+	sample->instances++;
+	sample->startTime = GetExactTime();
+	assert(sample->openProfiles == 1); // max 1 open at once	
 }
 
 void Profile::End(std::string_view name){
