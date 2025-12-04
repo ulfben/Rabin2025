@@ -36,6 +36,13 @@ struct Sample final{
 		return parentCount > 0;
 	}
 
+	void open() noexcept{
+		openProfiles++;
+		instances++;
+		startTime = GetExactTime();
+		assert(openProfiles == 1); // max 1 open at once	
+	}
+
 	void close() noexcept{
 		float endTime = GetExactTime();
 		openProfiles--;
@@ -100,10 +107,7 @@ void Profile::Begin(std::string_view name){
 		samples.emplace_back(name); //create new sample with this name
 		return;
 	}
-	sample->openProfiles++;
-	sample->instances++;
-	sample->startTime = GetExactTime();
-	assert(sample->openProfiles == 1); // max 1 open at once	
+	sample->open();	
 }
 
 void Profile::End(std::string_view name){
