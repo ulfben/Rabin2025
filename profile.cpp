@@ -1,5 +1,3 @@
-#define _CRT_SECURE_NO_WARNINGS
-
 #include "custom_time.h"
 #include "profile.h"
 #include <cassert>
@@ -12,6 +10,9 @@
 #include <algorithm>
 
 //TODO: invert / extract to reduce function length and scope depth.
+struct Sample;  //forward declarations
+unsigned count_parents() noexcept;
+Sample& closest_parent() noexcept; 
 
 struct Sample final{
 	unsigned int instances; // # of times ProfileBegin called
@@ -30,6 +31,21 @@ struct Sample final{
 		accumulator(0.0f),
 		childrenTime(0.0f),
 		parentCount(0){}
+
+	bool has_parents() const noexcept{
+		return parentCount > 0;
+	}
+
+	void close() noexcept{
+		float endTime = GetExactTime();
+		openProfiles--;
+		parentCount = count_parents();
+		const float elapsed = endTime - startTime;
+		if(has_parents()){
+			closest_parent().childrenTime += elapsed;
+		}
+		accumulator += elapsed;
+	}
 };
 
 std::vector<Sample> samples{};
@@ -37,7 +53,6 @@ std::vector<History> history{};
 float profileStartTime = 0.0f;
 float profileEndTime = 0.0f;
 std::string textBox = "";
-
 
 void Profile::Init(){
 	profileStartTime = GetExactTime();
@@ -57,6 +72,28 @@ auto find_measurements(std::string_view name) noexcept{
 		});
 }
 
+unsigned count_parents() noexcept{
+	return static_cast<unsigned>(
+		std::count_if(samples.begin(), samples.end(),
+		[](const Sample& inner){
+			return inner.openProfiles > 0; //any open profiles are parents
+		})
+	);
+}
+
+Sample& closest_parent() noexcept{
+	Sample* parentSample = nullptr;
+	for(auto& inner : samples){
+		if(inner.openProfiles > 0){ // Found a parent (any open profiles are parents)	
+			if(!parentSample || inner.startTime >= parentSample->startTime){
+				parentSample = &inner; // more immediate parent (later startTime)
+			}
+		}
+	}
+	assert(parentSample && "No parent found in closest_parent()");
+	return *parentSample;
+}
+
 void Profile::Begin(std::string_view name){
 	auto sample = find_sample(name);
 	if(sample == samples.end()){
@@ -70,36 +107,12 @@ void Profile::Begin(std::string_view name){
 }
 
 void Profile::End(std::string_view name){
-	unsigned int numParents = 0;
 	auto sample = find_sample(name);
 	if(sample == samples.end()){
 		assert(false && !"ProfileEnd() called without a ProfileBegin()");
 		return;
-	}
-	unsigned int indx = 0;
-	int parent = -1;
-	float fEndTime = GetExactTime();
-	sample->openProfiles--;
-
-	//TODO: extract method to reduce nesting, use algorithm
-	// Count all parents and find the immediate parent
-	for(auto& inner : samples){
-		if(inner.openProfiles >
-			0){ // Found a parent (any open profiles are parents)
-			numParents++;
-			if(parent < 0){ // Replace invalid parent (index)
-				parent = indx;
-			} else if(inner.startTime >= samples[parent].startTime){ // Replace with more immediate parent
-				parent = indx;
-			}
-		}
-		indx++;
 	}	
-	sample->parentCount = numParents;
-	if(parent >= 0){ // Record this time in fChildrenSampleTime (add it in)
-		samples[parent].childrenTime += fEndTime - sample->startTime;
-	}	
-	sample->accumulator += fEndTime - sample->startTime;
+	sample->close();
 }
 
 void Profile::DumpOutputToBuffer(){
@@ -107,16 +120,16 @@ void Profile::DumpOutputToBuffer(){
 	textBox.clear();
 	textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
 	textBox.append("--------------------------------------------\n");
-	for(auto& sample : samples){				
+	for(auto& sample : samples){
 		if(sample.openProfiles < 0){
 			assert(!"ProfileEnd() called without a ProfileBegin()");
 		} else if(sample.openProfiles > 0){
 			assert(!"ProfileBegin() called without a ProfileEnd()");
 		}
 		float sampleTime = sample.accumulator - sample.childrenTime;
-		float percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;					
-		auto data = StoreInHistory(sample.name, percentTime);				 
-		
+		float percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;
+		auto data = StoreInHistory(sample.name, percentTime);
+
 		std::string indentedName = std::string(sample.name);
 		indentedName.insert(0, 3 * sample.parentCount, ' '); // Indent the name based on parentCount (3 spaces per level)				
 		textBox.append(std::format( // Directly format the numbers with width and precision 
@@ -127,12 +140,12 @@ void Profile::DumpOutputToBuffer(){
 			sample.instances,
 			indentedName
 		));
-	}	
+	}
 	samples.clear(); // Reset samples for next frame
 	profileStartTime = GetExactTime();
 }
 
-History Profile::StoreInHistory(std::string_view name, float percent){	
+History Profile::StoreInHistory(std::string_view name, float percent){
 	float newRatio = 0.8f * GetElapsedTime();
 	if(newRatio > 1.0f){
 		newRatio = 1.0f;

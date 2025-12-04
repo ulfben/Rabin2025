@@ -12,8 +12,6 @@
 #define _PROFILE_H
 #include <string_view>
 
-//TODO: which ones can be noexcept? 
-
 struct History final{
 	std::string_view name; // Name of the sample
 	float average;       // Average time per frame (percentage)
