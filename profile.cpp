@@ -1,13 +1,12 @@
 #include "custom_time.h"
 #include "profile.h"
+#include <algorithm>
 #include <cassert>
-#include <cstdio>
-#include <cstring>
+#include <format>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <algorithm>
 
 //forward declarations
 // these types and functions are all "private" to this file so no need to put them in the header.

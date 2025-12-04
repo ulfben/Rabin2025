@@ -18,13 +18,17 @@ int main(){
     InitTime();
     Profile::Init();
     while(!exitGame){
-        Profile::Begin("Main Game Loop");
+        Profile::Begin("Everything Else");
+        std::this_thread::sleep_for(40ms);
         input();
-        update();
-        Profile::Begin("Graphics");
-        render();
-        Profile::End("Graphics");
-        Profile::End("Main Game Loop");        
+            Profile::Begin("Update");
+            update();
+            Profile::End("Update");
+            Profile::Begin("Graphics");
+            render();
+            Profile::End("Graphics");
+        Profile::End("Everything Else");       
+        
         Profile::Draw(); // present all measurements for this frame
     }
     return 0;
