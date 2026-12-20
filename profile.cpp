@@ -1,175 +1,232 @@
-#include "custom_time.h"
+#define _CRT_SECURE_NO_WARNINGS
+
 #include "profile.h"
-#include <algorithm>
-#include <cassert>
-#include <format>
+#include "custom_time.h"
 #include <iostream>
 #include <string>
-#include <string_view>
-#include <vector>
-#include <optional>
 
-//forward declarations
-// these types and functions are all "private" to this file so no need to put them in the header.
-struct Sample;
-unsigned count_parents() noexcept;
-Sample& closest_parent() noexcept; 
-void DumpOutputToBuffer();
-History StoreInHistory(std::string_view, float percent);
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct{
+    bool bValid;                    // Whether this data is valid
+    unsigned int iProfileInstances; // # of times ProfileBegin called
+    int iOpenProfiles;              // # of times ProfileBegin w/o ProfileEnd
+    char szName[256];               // Name of sample
+    float fStartTime;               // The current open profile start time
+    float fAccumulator;             // All samples this frame added together
+    float fChildrenSampleTime;      // Time taken by all children
+    unsigned int iNumParents;       // Number of profile parents
+} ProfileSample;
 
-struct Sample final{
-	unsigned int instances;		// # of times ProfileBegin called
-	int openProfiles;           // # of times ProfileBegin w/o ProfileEnd
-	std::string_view name;      
-	float startTime;            
-	float accumulator;          // All samples this frame added together
-	float childrenTime;			// Time taken by all children
-	unsigned int parentCount;   // Number of profile parents
-
-	Sample(std::string_view name) noexcept :
-		instances(1),
-		openProfiles(1),
-		name(name),
-		startTime(GetExactTime()),
-		accumulator(0.0f),
-		childrenTime(0.0f),
-		parentCount(0){}
-
-	bool has_parents() const noexcept{
-		return parentCount > 0;
-	}
-
-	void open() noexcept{
-		openProfiles++;
-		instances++;
-		startTime = GetExactTime();
-		assert(openProfiles == 1); // max 1 open at once	
-	}
-
-	void close() noexcept{
-		float endTime = GetExactTime();
-		openProfiles--;
-		parentCount = count_parents();
-		const float elapsed = endTime - startTime;
-		if(has_parents()){
-			closest_parent().childrenTime += elapsed;
-		}
-		accumulator += elapsed;
-	}
-};
-
-std::vector<Sample> samples{};
-std::vector<History> history{};
-float profileStartTime = 0.0f;
-float profileEndTime = 0.0f;
+typedef struct{
+    bool bValid;      // Whether the data is valid
+    char szName[256]; // Name of the sample
+    float fAve;       // Average time per frame (percentage)
+    float fMin;       // Minimum time per frame (percentage)
+    float fMax;       // Maximum time per frame (percentage)
+} ProfileSampleHistory;
+#define NUM_PROFILE_SAMPLES 50
+ProfileSample g_samples[NUM_PROFILE_SAMPLES];
+ProfileSampleHistory g_history[NUM_PROFILE_SAMPLES];
+float g_startProfile = 0.0f;
+float g_endProfile = 0.0f;
 std::string textBox = "";
+void ProfileInit(void){
+    unsigned int i;
 
-Sample* find_sample(std::string_view name) noexcept{
-	auto it = std::find_if(samples.begin(), samples.end(),
-		[&](const Sample& sample){
-			return sample.name == name;
-		});
-	if(it == samples.end()){
-		return nullptr;
-	}
-	return &*it;
+    for(i = 0; i < NUM_PROFILE_SAMPLES; i++){
+        g_samples[i].bValid = false;
+        g_history[i].bValid = false;
+    }
+
+    g_startProfile = GetExactTime();
 }
+void ProfileBegin(const char* name){
+    unsigned int i = 0;
 
-History* find_measurements(std::string_view name) noexcept{
-	auto it = std::find_if(history.begin(), history.end(),
-		[&](const History& measure){
-			return measure.name == name;
-		});
-	if(it == history.end()){
-		return nullptr;
-	}
-	return &*it;
+    while(i < NUM_PROFILE_SAMPLES && g_samples[i].bValid == true){
+        if(strcmp(g_samples[i].szName, name) == 0){
+          // Found the sample
+            g_samples[i].iOpenProfiles++;
+            g_samples[i].iProfileInstances++;
+            g_samples[i].fStartTime = GetExactTime();
+            assert(g_samples[i].iOpenProfiles == 1); // max 1 open at once
+            return;
+        }
+        i++;
+    }
+
+    if(i >= NUM_PROFILE_SAMPLES){
+        assert(!"Exceeded Max Available Profile Samples");
+        return;
+    }
+
+    strcpy(g_samples[i].szName, name);
+    g_samples[i].bValid = true;
+    g_samples[i].iOpenProfiles = 1;
+    g_samples[i].iProfileInstances = 1;
+    g_samples[i].fAccumulator = 0.0f;
+    g_samples[i].fStartTime = GetExactTime();
+    g_samples[i].fChildrenSampleTime = 0.0f;
 }
+void ProfileEnd(const char* name){
+    unsigned int i = 0;
+    unsigned int numParents = 0;
 
+    while(i < NUM_PROFILE_SAMPLES && g_samples[i].bValid == true){
+        if(strcmp(g_samples[i].szName, name) == 0){ // Found the sample
+            unsigned int inner = 0;
+            int parent = -1;
+            float fEndTime = GetExactTime();
+            g_samples[i].iOpenProfiles--;
 
-void Profile::Init(){
-	profileStartTime = GetExactTime();
+            // Count all parents and find the immediate parent
+            while(g_samples[inner].bValid == true){
+                if(g_samples[inner].iOpenProfiles >
+                    0){ // Found a parent (any open profiles are parents)
+                    numParents++;
+                    if(parent < 0){ // Replace invalid parent (index)
+                        parent = inner;
+                    } else if(g_samples[inner].fStartTime >=
+                        g_samples[parent]
+                        .fStartTime){ // Replace with more immediate parent
+                        parent = inner;
+                    }
+                }
+                inner++;
+            }
+
+            // Remember the current number of parents of the sample
+            g_samples[i].iNumParents = numParents;
+
+            if(parent >= 0){ // Record this time in fChildrenSampleTime (add it in)
+                g_samples[parent].fChildrenSampleTime +=
+                    fEndTime - g_samples[i].fStartTime;
+            }
+
+            // Save sample time in accumulator
+            g_samples[i].fAccumulator += fEndTime - g_samples[i].fStartTime;
+            return;
+        }
+        i++;
+    }
 }
+void ProfileDumpOutputToBuffer(void){
+    unsigned int i = 0;
 
-void Profile::Begin(std::string_view name){
-	if(auto* sample = find_sample(name)){
-		sample->open();
-	} else{
-		samples.emplace_back(name);
-	}
+    g_endProfile = GetExactTime();
+
+    textBox.clear();
+
+    textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
+    textBox.append("--------------------------------------------\n");
+
+    while(i < NUM_PROFILE_SAMPLES && g_samples[i].bValid == true){
+        unsigned int indent = 0;
+        float sampleTime, percentTime, aveTime, minTime, maxTime;
+        char line[256], name[256], indentedName[256];
+        char ave[16], min[16], max[16], num[16];
+
+        if(g_samples[i].iOpenProfiles < 0){
+            assert(!"ProfileEnd() called without a ProfileBegin()");
+        } else if(g_samples[i].iOpenProfiles > 0){
+            assert(!"ProfileBegin() called without a ProfileEnd()");
+        }
+
+        sampleTime = g_samples[i].fAccumulator - g_samples[i].fChildrenSampleTime;
+        percentTime = (sampleTime / (g_endProfile - g_startProfile)) * 100.0f;
+
+        aveTime = minTime = maxTime = percentTime;
+
+        // Add new measurement into the history and get the ave, min, and max
+        StoreProfileInHistory(g_samples[i].szName, percentTime);
+        GetProfileFromHistory(g_samples[i].szName, &aveTime, &minTime, &maxTime);
+
+        // Format the data
+        sprintf(ave, "%3.1f", aveTime);
+        sprintf(min, "%3.1f", minTime);
+        sprintf(max, "%3.1f", maxTime);
+        sprintf(num, "%3d", g_samples[i].iProfileInstances);
+
+        strcpy(indentedName, g_samples[i].szName);
+        for(indent = 0; indent < g_samples[i].iNumParents; indent++){
+            sprintf(name, "   %s", indentedName);
+            strcpy(indentedName, name);
+        }
+
+        sprintf(line, "%5s : %5s : %5s : %3s : %s\n", ave, min, max, num,
+            indentedName);
+        textBox.append(line); // Send the line to text buffer
+        i++;
+    }
+
+    { // Reset samples for next frame
+        unsigned int i;
+        for(i = 0; i < NUM_PROFILE_SAMPLES; i++){
+            g_samples[i].bValid = false;
+        }
+        g_startProfile = GetExactTime();
+    }
 }
+void StoreProfileInHistory(const char* name, float percent){
+    unsigned int i = 0;
+    float oldRatio;
+    float newRatio = 0.8f * GetElapsedTime();
+    if(newRatio > 1.0f){
+        newRatio = 1.0f;
+    }
+    oldRatio = 1.0f - newRatio;
 
-void Profile::End(std::string_view name){
-	if(auto* sample = find_sample(name)){
-		sample->close();
-	} else{
-		assert(false && !"ProfileEnd() called without a ProfileBegin()");
-	}
+    while(i < NUM_PROFILE_SAMPLES && g_history[i].bValid == true){
+        if(strcmp(g_history[i].szName, name) == 0){ // Found the sample
+            g_history[i].fAve = (g_history[i].fAve * oldRatio) + (percent * newRatio);
+            if(percent < g_history[i].fMin){
+                g_history[i].fMin = percent;
+            } else{
+                g_history[i].fMin =
+                    (g_history[i].fMin * oldRatio) + (percent * newRatio);
+            }
+
+            if(g_history[i].fMin < 0.0f){
+                g_history[i].fMin = 0.0f;
+            }
+
+            if(percent > g_history[i].fMax){
+                g_history[i].fMax = percent;
+            } else{
+                g_history[i].fMax =
+                    (g_history[i].fMax * oldRatio) + (percent * newRatio);
+            }
+            return;
+        }
+        i++;
+    }
+
+    if(i < NUM_PROFILE_SAMPLES){ // Add to history
+        strcpy(g_history[i].szName, name);
+        g_history[i].bValid = true;
+        g_history[i].fAve = g_history[i].fMin = g_history[i].fMax = percent;
+    } else{
+        assert(!"Exceeded Max Available Profile Samples!");
+    }
 }
-
-void Profile::Draw(){
-	DumpOutputToBuffer(); // stop the clock and calculate all timings
-	if(!textBox.empty()){
-		std::cout << textBox << "\n";
-	}
+void GetProfileFromHistory(const char* name, float* ave, float* min,
+    float* max){
+    unsigned int i = 0;
+    while(i < NUM_PROFILE_SAMPLES && g_history[i].bValid == true){
+        if(strcmp(g_history[i].szName, name) == 0){ // Found the sample
+            *ave = g_history[i].fAve;
+            *min = g_history[i].fMin;
+            *max = g_history[i].fMax;
+            return;
+        }
+        i++;
+    }
+    *ave = *min = *max = 0.0f;
 }
-
-unsigned count_parents() noexcept{
-	return static_cast<unsigned>(
-		std::count_if(samples.begin(), samples.end(),
-			[](const Sample& inner){ return inner.openProfiles > 0; }) //any open profiles are parents
-		);
-}
-
-Sample& closest_parent() noexcept{
-	Sample* parentSample = nullptr;
-	for(auto& inner : samples){
-		if(inner.openProfiles < 1){ continue; } // all open profiles are parents	
-		if(!parentSample || inner.startTime >= parentSample->startTime){
-			parentSample = &inner; // more immediate parent (later startTime)
-		}
-	}
-	assert(parentSample && "No parent found in closest_parent()");
-	return *parentSample;
-}
-
-void DumpOutputToBuffer(){
-	profileEndTime = GetExactTime();
-	textBox.clear();
-	textBox.append("  Ave :   Min :   Max :   # : Profile Name\n");
-	textBox.append("--------------------------------------------\n");
-	for(auto& sample : samples){
-		if(sample.openProfiles < 0){
-			assert(!"ProfileEnd() called without a ProfileBegin()");
-		} else if(sample.openProfiles > 0){
-			assert(!"ProfileBegin() called without a ProfileEnd()");
-		}
-		float sampleTime = sample.accumulator - sample.childrenTime;
-		float percentTime = (sampleTime / (profileEndTime - profileStartTime)) * 100.0f;
-		auto data = StoreInHistory(sample.name, percentTime);
-
-		std::string indentedName = std::string(sample.name);
-		indentedName.insert(0, 3 * sample.parentCount, ' '); // Indent the name based on parentCount (3 spaces per level)				
-		textBox.append(std::format( // Directly format the numbers with width and precision 
-			"{:5.1f} : {:5.1f} : {:5.1f} : {:3d} : {}\n", //Equivalent to the old "%5s" around "%3.1f" combo.
-			data.average,
-			data.minTime,
-			data.maxTime,
-			sample.instances,
-			indentedName
-		));
-	}
-	samples.clear(); // Reset samples for next frame
-	profileStartTime = GetExactTime();
-}
-
-History StoreInHistory(std::string_view name, float percent){
-	float newRatio = std::min(0.8f * GetElapsedTime(), 1.0f);	
-	float oldRatio = 1.0f - newRatio;
-	if(auto* m = find_measurements(name)){
-		m->update_values(percent, oldRatio, newRatio);
-		return *m;
-	}
-	history.emplace_back(name, percent);
-	return history.back();
+void ProfileDraw(void){
+    if(!textBox.empty()){
+        std::cout << textBox << "\n";
+    }
 }
