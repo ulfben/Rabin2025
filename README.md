@@ -85,9 +85,6 @@ Continue through your findings using the same review, refactor, build, run and c
 
 This is the same kind of work you’ll do in the final assignment. Find the issues that matter, explain your reasoning with evidence, and show that the changes you choose to make address the problems you identified. [Course syllabus](https://www.uu.se/en/study/syllabus?query=51136)
 
-## Previous edition
-
-The 2025 tag preserves the completed classroom refactoring example from the previous edition for comparison after the workshop.
 
 ## Credits
 
