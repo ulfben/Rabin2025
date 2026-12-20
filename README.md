@@ -62,3 +62,8 @@ Using your notes and the group’s shared list, refactor the profiler toward moder
 You do not need to fix everything. Focus on meaningful improvements that demonstrate course concepts.
 
 ---
+
+## Credits
+
+* **Profiler:** original C code by Steve Rabin, published in *Game Programming Gems* (2000). Included here for teaching.
+* **Workshop brief:** Ulf Benjaminsson.
